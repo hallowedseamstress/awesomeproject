@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#2b1d16" />
 <title>Tom &amp; Jerry · 奶酪大逃亡</title>
 <style>
-  :root{
+:root{
     --cream:#FFF3DC;
     --cream2:#FFE3B8;
     --wood:#8C5A34;
@@ -215,7 +216,7 @@
     <div class="overlay" id="startScreen">
       <h1 class="title">Tom <span>&amp;</span> Jerry</h1>
       <p class="subtitle">奶酪大逃亡</p>
-      <p class="story">杰瑞偷走了厨房里最后一块奶酪，汤姆气炸了。<br>在厨房里绕着桌子、沙发、书架跑起来——捡奶酪、扔擀面杖、钻老鼠洞，别被抓住！</p>
+      <p class="story">杰瑞偷走了厨房里最后一块奶酪，汤姆气炸了。<br>在厨房里绕着桌子、沙发、书架跑起来——捡奶酪、扔擀面杖、钻老鼠洞，掉血了就去捡药瓶。<br>全场只有一只猫，放心遛它。</p>
       <div class="controls">
         <div><span class="k">W A S D</span>移动</div>
         <div><span class="k">↑ ↓ ← →</span>移动</div>
@@ -261,7 +262,6 @@
     <button class="tbtn" id="btnPinTouch">擀面杖</button>
   </div>
 </div>
-
 <script>
 (function () {
   'use strict';
@@ -513,6 +513,7 @@
       case 'gold': tone(784, 0.1, 'square', 0.08, 900); setTimeout(() => tone(1046, 0.1, 'square', 0.08, 1100), 80); setTimeout(() => tone(1318, 0.16, 'square', 0.08, 1400), 160); break;
       case 'pin': tone(420, 0.09, 'square', 0.08, 700); break;
       case 'milk': tone(520, 0.12, 'sine', 0.1, 880); break;
+      case 'med': tone(660, 0.12, 'triangle', 0.12, 880); setTimeout(() => tone(990, 0.18, 'triangle', 0.1, 1100), 90); break;
       case 'throw': tone(300, 0.1, 'sawtooth', 0.07, 640); break;
       case 'stun': tone(600, 0.28, 'triangle', 0.14, 180); break;
       case 'hit': tone(160, 0.28, 'sawtooth', 0.14, 70); setTimeout(() => tone(110, 0.3, 'square', 0.1, 60), 90); break;
@@ -541,7 +542,7 @@
     streakTimer: 0,
     shake: 0,
     flash: 0,
-    spawnT: { cheese: 0, pin: 0, milk: 0, gold: 0 }
+    spawnT: { cheese: 0, pin: 0, milk: 0, gold: 0, med: 0 }
   };
 
   const jerry = {
@@ -597,9 +598,9 @@
     const p = findFreeSpot(70);
     items.push({
       type, x: p.x, y: p.y,
-      r: type === 'pin' ? 16 : (type === 'milk' ? 15 : 14),
+      r: type === 'pin' ? 16 : (type === 'milk' ? 15 : (type === 'med' ? 15 : 14)),
       born: state.time,
-      life: type === 'gold' ? 9 : (type === 'pin' ? 14 : (type === 'milk' ? 12 : Infinity)),
+      life: type === 'gold' ? 9 : (type === 'pin' ? 14 : (type === 'milk' ? 12 : (type === 'med' ? 18 : Infinity))),
       phase: rand(0, 6.28)
     });
   }
@@ -639,7 +640,7 @@
     state.streakTimer = 0;
     state.shake = 0;
     state.flash = 0;
-    state.spawnT = { cheese: 0, pin: 3, milk: 6, gold: 8 };
+    state.spawnT = { cheese: 0, pin: 3, milk: 6, gold: 8, med: 9 };
 
     jerry.x = 480; jerry.y = 500; jerry.vx = 0; jerry.vy = 0;
     jerry.face = 1; jerry.invul = 0; jerry.boost = 0; jerry.pins = 0; jerry.holeCd = 0;
@@ -998,7 +999,8 @@
 
     const dx = aimX - c.x, dy = aimY - c.y;
     const len = Math.hypot(dx, dy) || 1;
-    const baseSpeed = (198 + (state.level - 1) * 8) * (1 + (c.speedMul || 0));
+    // 只有一只猫，速度随等级上升但设上限，保证还能跑得掉
+    const baseSpeed = Math.min(300, 198 + (state.level - 1) * 7) * (1 + (c.speedMul || 0));
     const sp = baseSpeed * (c.dashTime > 0 ? 1.85 : 1);
 
     c.vx += ((dx / len) * sp - c.vx) * Math.min(1, dt * 7);
@@ -1064,6 +1066,12 @@
       state.spawnT.gold = rand(13, 18);
       if (items.filter(i => i.type === 'gold').length === 0) spawnItem('gold');
     }
+    // 药品：只在掉血后出现，捡到恢复一条命
+    state.spawnT.med -= dt;
+    if (state.spawnT.med <= 0) {
+      state.spawnT.med = rand(14, 19);
+      if (state.lives < state.maxLives && items.filter(i => i.type === 'med').length === 0) spawnItem('med');
+    }
 
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
@@ -1104,6 +1112,17 @@
       burst(it.x, it.y, 12, 'rgba(207,227,242,.95)', 160, 4);
       floatText(it.x, it.y - 16, '速度提升！', '#CFE3F2', 19);
       sfx('milk');
+    } else if (it.type === 'med') {
+      if (state.lives < state.maxLives) {
+        state.lives++;
+        burst(it.x, it.y, 16, 'rgba(120,220,180,.95)', 170, 4);
+        floatText(it.x, it.y - 16, '恢复 1 条命', '#8FE3BF', 20);
+      } else {
+        state.score += 20;
+        burst(it.x, it.y, 12, 'rgba(120,220,180,.95)', 150, 4);
+        floatText(it.x, it.y - 16, '满血 +20', '#8FE3BF', 18);
+      }
+      sfx('med');
     }
     syncHUD();
   }
@@ -1217,17 +1236,6 @@
     sfx('level');
     showToast('等级 ' + state.level + ' · 汤姆变快了！');
     burst(jerry.x, jerry.y, 20, '#FFE16B', 200, 5);
-
-    const wantCats = Math.min(3, 1 + Math.floor((state.level - 1) / 2));
-    while (cats.length < wantCats) {
-      const nc = makeCat(cats.length);
-      const spot = findFreeSpot(160);
-      nc.x = spot.x; nc.y = spot.y;
-      cats.push(nc);
-      burst(nc.x, nc.y, 18, '#F7C6C6', 200, 5);
-      floatText(nc.x, nc.y - 40, '又来一只猫！', '#F7C6C6', 20);
-      showToast('又有猫加入追捕了！');
-    }
     syncHUD(true);
   }
 
@@ -1540,7 +1548,7 @@
 
       // 光晕
       const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
-      const col = it.type === 'gold' ? '242,179,61' : (it.type === 'pin' ? '180,200,220' : (it.type === 'milk' ? '207,227,242' : '245,197,66'));
+      const col = it.type === 'gold' ? '242,179,61' : (it.type === 'pin' ? '180,200,220' : (it.type === 'milk' ? '207,227,242' : (it.type === 'med' ? '120,220,180' : '245,197,66')));
       glow.addColorStop(0, 'rgba(' + col + ',.45)');
       glow.addColorStop(1, 'rgba(' + col + ',0)');
       ctx.fillStyle = glow;
@@ -1605,6 +1613,26 @@
         ctx.fillStyle = 'rgba(255,255,255,.8)';
         circle(ctx, -3, 0, 2);
         ctx.fill();
+      } else if (it.type === 'med') {
+        // 药瓶：绿色药液 + 白盖 + 红十字
+        ctx.fillStyle = 'rgba(255,255,255,.85)';
+        rr(ctx, -10, -8, 20, 24, 6);
+        ctx.fill();
+        ctx.fillStyle = '#8FE3BF';
+        rr(ctx, -8, 1, 16, 13, 4);
+        ctx.fill();
+        ctx.fillStyle = '#F7FAFF';
+        rr(ctx, -7, -13, 14, 6, 3);
+        ctx.fill();
+        ctx.fillStyle = '#E2574C';
+        rr(ctx, -2, -5, 4, 11, 1.5);
+        ctx.fill();
+        rr(ctx, -5.5, -1.5, 11, 4, 1.5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60,140,110,.5)';
+        ctx.lineWidth = 1.6;
+        rr(ctx, -10, -8, 20, 24, 6);
+        ctx.stroke();
       }
       ctx.restore();
     }
